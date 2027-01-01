@@ -1,10 +1,10 @@
 {
-  "versionCode": 14,
-  "versionName": "1.6.3",
-  "apkUrl": "https://github.com/mengyang201520/BypassCharge/releases/download/v1.6.3/BypassCharge-1.6.3-debug.apk",
-  "sha256": "8beb7c991d8fe02a560508ed2f6d32b111c414c1ee787d020294838a8bd3463b",
+  "versionCode": 15,
+  "versionName": "1.6.4",
+  "apkUrl": "https://github.com/mengyang201520/BypassCharge/releases/download/v1.6.4/BypassCharge-1.6.4-debug.apk",
+  "sha256": "937badce8fb420035deeb72f7ec1fd32dcb72fd86c7071e7925aaf8fd576a2ab",
   "size": 122198,
-  "notes": "1. 应用内自动检查更新与下载安装（GitHub Releases）\n2. 国内镜像多线路自动回退 + SHA-256 校验\n3. 修复更新源缓存导致的漏更新问题\n4. 应用内免责声明与完整开源文档\n5. 游戏助手磁贴 / 切后台保持 / 功率修复",
+  "notes": "1. 应用内自动检查更新与下载安装（GitHub Releases）\n2. 国内镜像多线路自动回退 + SHA-256 校验\n3. 游戏助手原生磁贴 / 切后台保持旁路 / 实时功率\n4. 全新 UI 与免责声明\n5. 完整开源文档与 MIT 协议",
   "repo": "https://github.com/mengyang201520/BypassCharge",
   "mirrors": [
     "https://gh-proxy.com/",
