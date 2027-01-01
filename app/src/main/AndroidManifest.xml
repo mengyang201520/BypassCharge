@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- 应用内检查更新 / 下载更新 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- 读取当前前台应用（判断是否在游戏中） -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <!-- 悬浮控制条 -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 常驻守护服务 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 开机自启守护服务 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 用于识别前台应用是否为游戏（FLAG_IS_GAME） -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <application
+        android:allowBackup="false"
+        android:description="@string/module_desc"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".service.GameWatchService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="detect game foreground and toggle bypass charging" />
+        </service>
+
+        <service
+            android:name=".tile.BypassTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- 供游戏助手注入模块同步调用（ContentProvider.call 可唤醒后台冻结进程） -->
+        <provider
+            android:name=".core.BypassProvider"
+            android:authorities="com.bypasscharge.state"
+            android:exported="true" />
+
+        <!-- 向系统安装器提供 files/update/*.apk -->
+        <provider
+            android:name=".core.ApkProvider"
+            android:authorities="com.bypasscharge.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- 诊断：adb shell am broadcast -a com.bypasscharge.action.DIAG 后看 logcat -s BypassDiag -->
+        <receiver
+            android:name=".core.DiagReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.bypasscharge.action.DIAG" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 游戏助手面板里的磁贴通过有序广播调用这里来翻转节点 -->
+        <receiver
+            android:name=".core.ToggleReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.bypasscharge.action.TOGGLE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".service.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 兼容旧版 LSPosed 的模块描述 meta-data -->
+        <meta-data
+            android:name="xposeddescription"
+            android:value="@string/module_desc" />
+    </application>
+
+</manifest>

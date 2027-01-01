@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">游戏旁路充电</string>
+    <string name="module_desc">为 Find X6 Pro 增加游戏内旁路供电开关（Vector / libxposed 模块）</string>
+    <string name="tile_label">旁路充电</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 背景：品牌蓝 → 青 的对角渐变（安全区外留白，桌面会自动裁成圆 / 超椭圆） -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="6"
+                android:startY="4"
+                android:endX="102"
+                android:endY="104"
+                android:type="linear">
+                <item android:color="#FF0A59F7" android:offset="0" />
+                <item android:color="#FF2E8BFF" android:offset="0.52" />
+                <item android:color="#FF22D3EE" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 旁路环路：一圈半透明细环 -->
+    <path
+        android:pathData="M54,54m-32,0a32,32 0,1 1,64 0a32,32 0,1 1,-64 0"
+        android:strokeColor="#4DFFFFFF"
+        android:strokeWidth="3.2" />
+    <!-- 电力：白色闪电 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M62,25 L40,57 h11 l-5,26 21,-32 H57 z" />
+</vector>

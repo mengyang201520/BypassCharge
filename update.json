@@ -1,0 +1,17 @@
+{
+  "versionCode": 11,
+  "versionName": "1.6.0",
+  "apkUrl": "https://github.com/mengyang201520/BypassCharge/releases/download/v1.6.0/BypassCharge-1.6.0-debug.apk",
+  "sha256": "1cc8530f9802fcee69125df8e01144b27bd4ee9730f7c2493200d11a00321f17",
+  "size": 155304,
+  "notes": "首个公开发布版本（v1.6.0）：应用内自动检查更新与国内镜像加速下载、SHA-256 校验、免责声明确认、完整开源文档。",
+  "repo": "https://github.com/mengyang201520/BypassCharge",
+  "mirrors": [
+    "https://gh-proxy.com/",
+    "https://ghproxy.net/",
+    "https://gh-proxy.org/",
+    "https://ghfast.top/",
+    "https://github.moeyy.xyz/",
+    "https://ghproxy.cc/"
+  ]
+}
