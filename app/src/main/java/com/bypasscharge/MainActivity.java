@@ -171,6 +171,7 @@ public class MainActivity extends Activity {
     private boolean writing;
     private boolean expanded;
     private int lastState = BypassController.STATE_UNKNOWN;
+    private boolean lastRootOk;
 
     private String lastVerdict = "";
     private int lastVerdictColor = -1;
@@ -406,7 +407,9 @@ public class MainActivity extends Activity {
 
     private boolean rootAvailable() {
         long now = System.currentTimeMillis();
-        if (now - sRootAt < 30_000L) return sRootOk;
+        // 已授权缓存 30s；未授权只缓存 2.5s，用户在 KernelSU/Magisk 授权后无需重启即可自动恢复
+        long ttl = sRootOk ? 30_000L : 2_500L;
+        if (now - sRootAt < ttl) return sRootOk;
         sRootAt = now;
         String r = null;
         try {
@@ -414,6 +417,10 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) {
         }
         sRootOk = r != null && r.contains("uid=0");
+        if (!sRootOk) {
+            // 强制节点下一轮重新探测（配合 BypassController.node() 的失败重试）
+            BypassController.resetProbe();
+        }
         return sRootOk;
     }
 
@@ -432,6 +439,7 @@ public class MainActivity extends Activity {
     private void render(Snap s) {
         if (isFinishing()) return;
         lastState = s.state;
+        lastRootOk = s.rootOk;
 
         // 1) 顶部胶囊
         if (s.state == BypassController.BYPASS) {
@@ -447,6 +455,9 @@ public class MainActivity extends Activity {
                 pill.setContent("未接电源", theme.textSecondary,
                         Theme.alpha(theme.textSecondary, 0.10f), false);
             }
+        } else if (!s.rootOk) {
+            pill.setContent("需要 Root", theme.warningText,
+                    Theme.alpha(theme.warning, 0.14f), false);
         } else {
             pill.setContent("节点不可用", theme.warningText,
                     Theme.alpha(theme.warning, 0.14f), false);
@@ -469,6 +480,8 @@ public class MainActivity extends Activity {
             if (s.wired) ring.setStatus("充电中", theme.accentText);
             else if (s.plugged) ring.setStatus("无线充电", theme.warningText);
             else ring.setStatus("未接电源", theme.textTertiary);
+        } else if (!s.rootOk) {
+            ring.setStatus("未获得 Root", theme.warningText);
         } else {
             ring.setStatus("节点不可用", theme.warningText);
         }
@@ -550,8 +563,11 @@ public class MainActivity extends Activity {
                 text = "正常模式 · 电池无明显充电";
                 color = theme.textSecondary;
             }
+        } else if (!s.rootOk) {
+            text = "未获得 Root 权限 · 请在 KernelSU / Magisk 中授权本应用";
+            color = theme.warningText;
         } else {
-            text = "未找到旁路节点 · 请确认机型与 root";
+            text = "已 Root，但未找到旁路节点 · 请确认机型 / 系统版本支持";
             color = theme.warningText;
         }
         if (!text.equals(lastVerdict)) {
@@ -577,7 +593,7 @@ public class MainActivity extends Activity {
             btnMain.setTextColor(theme.onAccent);
             btnMain.setEnabled(true);
         } else {
-            btnMain.setLabel("节点不可用");
+            btnMain.setLabel(lastRootOk ? "节点不可用" : "需要 Root 授权");
             btnMain.setPalette(theme.btnDisabled[0], theme.btnDisabled[1], theme.btnDisabled[2]);
             btnMain.setTextColor(Theme.alpha(theme.onAccent, 0.86f));
             btnMain.setEnabled(false);
@@ -586,15 +602,15 @@ public class MainActivity extends Activity {
 
     private void updateDiag(Snap s) {
         final String summary = (s.alive ? "守护运行中" : "守护未运行")
-                + " · " + (s.node != null ? "节点就绪" : "未找到节点");
+                + " · " + (s.node != null ? "节点就绪" : (s.rootOk ? "已 Root · 未找到节点" : "未获得 Root 权限"));
+        final int summaryColor = (s.alive && s.node != null) ? theme.textSecondary : theme.warningText;
         if (!summary.equals(lastDiagSummary)) {
             lastDiagSummary = summary;
             diagSummary.setText(summary);
         }
-        final int sc = (s.alive && s.node != null) ? theme.textSecondary : theme.warningText;
-        if (sc != lastDiagSummaryColor) {
-            lastDiagSummaryColor = sc;
-            diagSummary.setTextColor(sc);
+        if (summaryColor != lastDiagSummaryColor) {
+            lastDiagSummaryColor = summaryColor;
+            diagSummary.setTextColor(summaryColor);
         }
         final String detail = buildDetail(s);
         if (!detail.equals(lastDetail)) {
@@ -645,7 +661,8 @@ public class MainActivity extends Activity {
         sb.append("判断   ").append(s.decision == null ? "--" : s.decision).append('\n');
         sb.append("权限   root ").append(s.rootOk ? "可用" : "不可用")
                 .append(" · 使用情况 ").append(s.usageOk ? "已授权" : "未授权")
-                .append(" · 悬浮窗 ").append(s.overlayOk ? "已授权" : "未授权").append('\n');
+                .append(" · 悬浮窗 ").append(s.overlayOk ? "已授权" : "未授权")
+                .append(s.node == null ? (s.rootOk ? "  [已 root 未发现节点]" : "  [请到 KernelSU/Magisk 授权]") : "").append('\n');
         sb.append("授权   adb shell appops set ").append(getPackageName()).append(" GET_USAGE_STATS allow");
         return sb.toString();
     }
@@ -666,7 +683,9 @@ public class MainActivity extends Activity {
     private void onMainButtonClick() {
         if (writing) return;
         if (lastState == BypassController.STATE_UNKNOWN) {
-            toast("未找到旁路节点，请先确认已授予 root");
+            toast(lastRootOk
+                    ? "已 Root，但未找到旁路节点 · 请确认机型/系统版本支持"
+                    : "未获得 Root 权限：请到 KernelSU / Magisk 中授权本应用（隐藏/越狱模式不会弹窗）");
             return;
         }
         final int target = lastState == BypassController.BYPASS
@@ -1163,7 +1182,7 @@ public class MainActivity extends Activity {
         chipUsage.setContent("使用情况", false);
         chipOverlay.setContent("悬浮窗", false);
 
-        chipRoot.setOnClickListener(v -> toast("root 由系统 su 提供：未授权时请安装 Magisk / KernelSU 并允许本应用"));
+        chipRoot.setOnClickListener(v -> toast("请到 KernelSU 管理器 → 超级用户 → 搜索 com.bypasscharge 打开「超级用户」开关；Magisk 在弹窗中点允许。隐藏/越狱模式不会弹窗，授权后无需重启 App"));
         chipUsage.setOnClickListener(v -> grantOpOrOpen("GET_USAGE_STATS", new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), "使用情况访问"));
         chipOverlay.setOnClickListener(v -> grantOpOrOpen("SYSTEM_ALERT_WINDOW", new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:" + getPackageName())), "悬浮窗"));

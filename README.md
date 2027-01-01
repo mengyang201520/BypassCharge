@@ -215,11 +215,11 @@ adb shell am force-stop com.oplus.games
 
 ```json
 {
-  "versionCode": 16,
-  "versionName": "1.6.5",
-  "apkUrl": "https://github.com/mengyang201520/BypassCharge/releases/download/v1.6.5/BypassCharge-1.6.5-debug.apk",
-  "sha256": "c7c65348ea3a3542f698a0ebff825ecdc724e0b9488f76981c14b3893da78238",
-  "size": 122694,
+  "versionCode": 17,
+  "versionName": "1.6.6",
+  "apkUrl": "https://github.com/mengyang201520/BypassCharge/releases/download/v1.6.6/BypassCharge-1.6.6-debug.apk",
+  "sha256": "5d3ed0b2469e52ff6438ce2913abedd7ab69f1ed892b87dc7609c6a95a377834",
+  "size": 124350,
   "notes": "更新说明...",
   "repo": "https://github.com/mengyang201520/BypassCharge",
   "mirrors": [
@@ -341,6 +341,15 @@ java -cp out-test/classes T
 ---
 
 ## 常见问题 FAQ
+
+**Q0：打开 App 显示「节点不可用 / 未找到旁路节点 / 未获得 Root 权限」？**
+1. **先确认本应用已获得 root**：打开 App 首页「权限与诊断」卡片看 `Root` 是否为绿色；完全展开「运行诊断」看 `权限 root 可用/不可用`。
+   - **KernelSU（隐藏 / 越狱模式）不会弹出授权窗口**：必须打开 KernelSU 管理器 →「超级用户」→ 搜索 `com.bypasscharge`（游戏旁路充电）→ 点进去手动打开「超级用户」开关。
+   - Magisk 在首次请求时弹窗允许；如果之前误点了拒绝，到 Magisk → 超级用户 中把它改为允许。
+   - 注意授权对象是 `com.bypasscharge`，不是游戏助手。
+2. **1.6.6 起授权后无需重启**：之前版本若在授权前启动过 App，会把「未找到节点」缓存住，必须强行停止 App 重新打开；1.6.6 每 4 秒自动重试，授权后约 2~4 秒界面自动恢复。
+3. **已 root 仍提示未找到节点**：展开诊断看 `节点` 行；本机需要存在 `/sys/devices/virtual/oplus_chg/battery/mmi_charging_enable`。可执行 `adb shell su -c 'ls -l /sys/devices/virtual/oplus_chg/battery/'` 确认机型/系统是否提供该节点（非 Find X6 Pro 或驱动改动过的系统可能不存在）。
+4. 还是不行时抓日志：`adb logcat -s BypassController BypassDiag`，并执行 `adb shell am broadcast -a com.bypasscharge.action.DIAG -p com.bypasscharge` 后把 `BypassDiag` 输出发到 Issues。
 
 **Q1：游戏助手面板里看不到「旁路供电」磁贴？**
 - 确认 Vector 中模块 `com.bypasscharge` 已启用且作用域勾选了 `com.oplus.games`；

@@ -1,6 +1,7 @@
 package com.bypasscharge.core;
 
 import android.content.Context;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 
@@ -19,9 +20,11 @@ import java.util.concurrent.TimeUnit;
  *
  * 写节点需要 root，因此统一通过 su 执行；读节点优先直接读（失败再走 su）。
  *
- * 1.5.0 起，每次写节点成功后会把真实状态同步到 Settings.System
- * `bypass_charge_state`（1=旁路，0=正常），游戏助手注入模块读取这个值来渲染磁贴，
- * 保证「App / 控制中心 / 悬浮条 / 游戏助手原生开关」四处状态一致。
+ * 1.6.6 起：
+ *  - 探测失败不再永久缓存（每 4 秒重试），用户刚在 KernelSU/Magisk 授权 root 后无需重启 App 即可自动恢复；
+ *  - 候选路径不存在时用 root 枚举 oplus_chg 目录下 *charging_enable* 兜底（兼容小版本内核差异）；
+ *  - su 先走 PATH，再尝试常见绝对路径（/system/bin/su 等），兼容部分 root 管理器；
+ *  - root 不可用时只发一次日志，避免轮询刷屏。
  */
 public final class BypassController {
 
@@ -41,37 +44,95 @@ public final class BypassController {
             "/sys/devices/virtual/oplus_chg/battery/charging_enable"
     };
 
+    /** PATH 里没有 su 时再尝试的常见绝对路径（必须先被 root 管理器授权，否则会直接失败） */
+    private static final String[] SU_FALLBACK = {
+            "/system/bin/su", "/system/xbin/su", "/debug_ramdisk/su", "/data/adb/ksu/bin/su"
+    };
+
+    private static final long PROBE_RETRY_MS = 4000L;
+
     private static volatile String sNode;
     private static volatile boolean sProbed;
+    private static volatile long sProbeAt;
     private static volatile long sLastSyncAt;
     private static volatile int sLastSyncValue = -2;
+    private static volatile boolean sNoRootLogged;
 
     private BypassController() {
     }
 
-    /** 探测可用节点；找不到返回 null。 */
+    /**
+     * 探测可用节点；找不到或 root 尚不可用时返回 null（4 秒后会重新探测，不会永久缓存失败结果）。
+     */
     public static synchronized String node() {
-        if (sProbed) return sNode;
+        if (sNode != null) return sNode;
+        long now = SystemClock.elapsedRealtime();
+        if (sProbed && now - sProbeAt < PROBE_RETRY_MS) return null;
         sProbed = true;
+        sProbeAt = now;
+
+        // 1) 应用进程可直接访问（部分内核允许）
         for (String p : CANDIDATE_NODES) {
-            if (exists(p)) {
+            if (new File(p).exists()) {
                 sNode = p;
-                break;
+                Log.i(TAG, "node=" + sNode + " (direct)");
+                return sNode;
             }
         }
-        Log.i(TAG, "node=" + sNode);
-        return sNode;
+
+        // 2) 需要 root：先确认 su 真的可用，避免未授权时反复 spawn
+        if (!hasRoot()) {
+            if (!sNoRootLogged) {
+                sNoRootLogged = true;
+                Log.w(TAG, "node=null (未获得 root：请在 KernelSU/Magisk 中授权 com.bypasscharge；隐藏/越狱模式不会弹窗，需手动开启)");
+            }
+            return null;
+        }
+
+        for (String p : CANDIDATE_NODES) {
+            if (rootExists(p)) {
+                sNode = p;
+                Log.i(TAG, "node=" + sNode);
+                return sNode;
+            }
+        }
+
+        // 3) 兜底：枚举 oplus_chg 目录下包含 charging_enable 的节点
+        String found = discoverNode();
+        if (found != null) {
+            sNode = found;
+            Log.i(TAG, "node=" + sNode + " (discovered)");
+            return sNode;
+        }
+        Log.w(TAG, "node=null (已 root，但未找到 mmi_charging_enable/charging_enable，请确认机型支持)");
+        return null;
     }
 
     public static synchronized void resetProbe() {
         sProbed = false;
         sNode = null;
+        sProbeAt = 0;
     }
 
-    private static boolean exists(String p) {
-        if (new File(p).exists()) return true;
+    public static boolean hasRoot() {
+        String id = exec("id");
+        return id != null && id.contains("uid=0");
+    }
+
+    private static boolean rootExists(String p) {
         String r = exec("test -e " + p + " && echo YES; exit 0");
         return r != null && r.contains("YES");
+    }
+
+    private static String discoverNode() {
+        String out = exec("for d in /sys/devices/virtual/oplus_chg/battery /sys/class/oplus_chg/battery; "
+                + "do for f in \"$d\"/*charging_enable*; do [ -e \"$f\" ] && echo \"$f\"; done; done; exit 0");
+        if (out == null) return null;
+        for (String line : out.split("\n")) {
+            String s = line.trim();
+            if (s.startsWith("/sys/") && s.contains("charging_enable")) return s;
+        }
+        return null;
     }
 
     /** 读当前状态；返回 STATE_UNKNOWN / BYPASS / NORMAL。 */
@@ -164,25 +225,65 @@ public final class BypassController {
         }
     }
 
-    /** 以 root 执行一条 shell 命令，返回 stdout；失败/超时返回 null。 */
-    public static String exec(String cmd) {
-        String out = run(new String[]{"su", "-c", cmd});
-        if (out == null) {
-            out = run(new String[]{"su", "0", "sh", "-c", cmd});
+    // ------------------------------------------------------------------ su 执行
+
+    private static final class ExecResult {
+        boolean started;
+        int exit = -1;
+        String out = "";
+
+        boolean ok() {
+            return started && exit == 0;
         }
-        return out;
     }
 
-    private static String run(String[] argv) {
+    /** 以 root 执行一条 shell 命令，返回 stdout；失败/超时/未授权返回 null。 */
+    public static String exec(String cmd) {
+        ExecResult e = runCmd(new String[]{"su", "-c", cmd});
+        if (e.ok()) {
+            sNoRootLogged = false;
+            return e.out;
+        }
+        // KernelSU 另一种支持的语法
+        ExecResult e2 = runCmd(new String[]{"su", "0", "sh", "-c", cmd});
+        if (e2.ok()) {
+            sNoRootLogged = false;
+            return e2.out;
+        }
+        // PATH 里没有 su 时，尝试常见绝对路径（授权后 root 管理器才会放行）
+        if (!e.started && !e2.started) {
+            for (String su : SU_FALLBACK) {
+                ExecResult x = runCmd(new String[]{su, "-c", cmd});
+                if (x.ok()) {
+                    sNoRootLogged = false;
+                    return x.out;
+                }
+                ExecResult x2 = runCmd(new String[]{su, "0", "sh", "-c", cmd});
+                if (x2.ok()) {
+                    sNoRootLogged = false;
+                    return x2.out;
+                }
+            }
+        }
+        if (!sNoRootLogged) {
+            sNoRootLogged = true;
+            Log.w(TAG, "exec failed (su 不可用或未授权): cmd=" + (cmd.length() > 80 ? cmd.substring(0, 80) + "…" : cmd));
+        }
+        return null;
+    }
+
+    private static ExecResult runCmd(String[] argv) {
+        ExecResult r = new ExecResult();
         Process p = null;
         try {
             p = new ProcessBuilder(argv).redirectErrorStream(true).start();
+            r.started = true;
             final Process proc = p;
             final StringBuilder sb = new StringBuilder();
             Thread reader = new Thread(() -> {
-                try (BufferedReader r = new BufferedReader(new InputStreamReader(proc.getInputStream()))) {
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(proc.getInputStream()))) {
                     String line;
-                    while ((line = r.readLine()) != null) {
+                    while ((line = br.readLine()) != null) {
                         sb.append(line).append('\n');
                     }
                 } catch (Throwable ignored) {
@@ -192,19 +293,19 @@ public final class BypassController {
             reader.start();
             if (!p.waitFor(6, TimeUnit.SECONDS)) {
                 p.destroy();
+                r.exit = -2;
+                r.out = sb.toString();
                 Log.w(TAG, "exec timeout: " + String.join(" ", argv));
-                return null;
+                return r;
             }
             reader.join(1000);
-            if (p.exitValue() != 0) {
-                String out = sb.toString().trim();
-                Log.w(TAG, "exec failed exit=" + p.exitValue() + " cmd=" + String.join(" ", argv) + " out=" + out);
-                return null;
-            }
-            return sb.toString().trim();
+            r.exit = p.exitValue();
+            r.out = sb.toString().trim();
+            return r;
         } catch (Throwable t) {
-            Log.w(TAG, "exec exception: " + t + " cmd=" + String.join(" ", argv));
-            return null;
+            r.started = false;
+            r.exit = -1;
+            return r;
         } finally {
             if (p != null) {
                 try {
