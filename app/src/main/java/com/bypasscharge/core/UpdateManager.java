@@ -203,7 +203,7 @@ public final class UpdateManager {
                 }
             }
             info.versionCode = code;
-            info.notes = bodyText;
+            info.notes = extractNotes(bodyText);
             JSONArray assets = o.optJSONArray("assets");
             if (assets != null) {
                 for (int i = 0; i < assets.length(); i++) {
@@ -224,6 +224,28 @@ public final class UpdateManager {
         }
         if (info.mirrors.isEmpty()) info.mirrors.addAll(Arrays.asList(DEFAULT_MIRRORS));
         return info;
+    }
+
+    /** 从 Release 说明中提取简短的「更新内容」，避免把整篇 Markdown 塞进 App 卡片。 */
+    private static String extractNotes(String body) {
+        if (body == null) return "";
+        String text = body;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?s)###\\s*(?:更新内容|更新日志|Changes|What's Changed)[^\\n]*\\n(.*?)(?:\\n###|\\n##|$)").matcher(body);
+        if (m.find()) {
+            text = m.group(1);
+        } else {
+            // 去掉安装/校验等尾部段落，只保留前半部分
+            int cut = body.indexOf("### 安装");
+            if (cut > 0) text = body.substring(0, cut);
+        }
+        text = text.replaceAll("(?m)^\\s*#{1,6}\\s*", "")
+                .replaceAll("\\*\\*", "")
+                .replaceAll("`([^`]*)`", "$1")
+                .replaceAll("(?m)^\\s*[-*>]\\s?", "· ")
+                .replaceAll("\\n{2,}", "\n").trim();
+        if (text.length() > 320) text = text.substring(0, 320) + "…";
+        return text;
     }
 
     private static String sourceLabel(String url) {

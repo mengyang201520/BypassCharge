@@ -1326,6 +1326,8 @@ public class MainActivity extends Activity {
         tvUpdateNotes = Ui.text(c, "", 11.5f, theme.textSecondary);
         tvUpdateNotes.setPadding(dpad(10), dpad(8), dpad(10), dpad(8));
         tvUpdateNotes.setBackground(Ui.round(theme.fieldBg, Theme.dpf(c, 12f)));
+        tvUpdateNotes.setMaxLines(6);
+        tvUpdateNotes.setEllipsize(android.text.TextUtils.TruncateAt.END);
         tvUpdateNotes.setVisibility(View.GONE);
         card.addView(tvUpdateNotes, llp(MP, WC, 10f));
 
@@ -1457,6 +1459,7 @@ public class MainActivity extends Activity {
                 downloadedApk = null;
                 tvUpdateNotes.setVisibility(View.VISIBLE);
                 String notes = info.notes == null ? "" : info.notes.trim();
+                if (notes.length() > 420) notes = notes.substring(0, 420) + "…";
                 String sizeTxt = info.size > 0
                         ? String.format(Locale.US, "  ·  %.2f MB", info.size / 1048576.0) : "";
                 tvUpdateNotes.setText("发现新版本 v" + info.versionName + "（当前 v" + currentVersionName() + "）" + sizeTxt
