@@ -108,24 +108,64 @@ public final class UpdateManager {
 
     public static void checkAsync(final CheckCallback cb) {
         new Thread(() -> {
-            String lastErr = "网络不可用";
-            for (String url : META_URLS) {
-                try {
-                    String body = getText(url, 8000);
-                    UpdateInfo info = parseMeta(body, url);
-                    if (info != null && info.versionCode > 0 && info.apkUrl != null && !info.apkUrl.isEmpty()) {
-                        info.metaSource = sourceLabel(url);
-                        Log.i(TAG, "check ok via " + info.metaSource + " -> v" + info.versionName + " (" + info.versionCode + ")");
-                        cb.onResult(info, null);
-                        return;
+            final long nonce = System.currentTimeMillis();
+            final int n = META_URLS.length;
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(Math.min(6, n));
+            java.util.concurrent.CompletionService<UpdateInfo> cs =
+                    new java.util.concurrent.ExecutorCompletionService<>(pool);
+            for (final String baseUrl : META_URLS) {
+                cs.submit(() -> {
+                    try {
+                        String url = baseUrl;
+                        // 给镜像地址加时间戳绕过 CDN 缓存，避免新版本发布后仍拿到旧 update.json
+                        if (!url.contains("api.github.com")) {
+                            url = url + (url.contains("?") ? "&" : "?") + "t=" + nonce;
+                        }
+                        String body = getText(url, 8192, 6000, 6000);
+                        UpdateInfo info = parseMeta(body, baseUrl);
+                        if (info != null && info.versionCode > 0
+                                && info.apkUrl != null && !info.apkUrl.isEmpty()) {
+                            info.metaSource = sourceLabel(baseUrl);
+                            Log.i(TAG, "meta candidate v" + info.versionName + " (" + info.versionCode
+                                    + ") via " + info.metaSource);
+                            return info;
+                        }
+                    } catch (Throwable t) {
+                        Log.w(TAG, "meta fail " + sourceLabel(baseUrl) + " : " + shortError(t));
                     }
-                    lastErr = "返回数据格式不正确";
-                } catch (Throwable t) {
-                    lastErr = shortError(t);
-                    Log.w(TAG, "meta url failed: " + sourceLabel(url) + " : " + lastErr);
+                    return null;
+                });
+            }
+            UpdateInfo best = null;
+            int done = 0;
+            long deadline = System.currentTimeMillis() + 9000;
+            while (done < n) {
+                long remain = deadline - System.currentTimeMillis();
+                if (remain <= 0) break;
+                try {
+                    java.util.concurrent.Future<UpdateInfo> f =
+                            cs.poll(remain, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if (f == null) break;
+                    done++;
+                    try {
+                        UpdateInfo info = f.get();
+                        if (info != null && (best == null || info.versionCode > best.versionCode)) {
+                            best = info;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                } catch (Throwable ignored) {
+                    break;
                 }
             }
-            cb.onResult(null, lastErr);
+            pool.shutdownNow();
+            if (best != null) {
+                Log.i(TAG, "check ok -> best v" + best.versionName + " (" + best.versionCode
+                        + ") via " + best.metaSource);
+                cb.onResult(best, null);
+            } else {
+                cb.onResult(null, "网络不可用");
+            }
         }, "bypass-update-check").start();
     }
 
@@ -366,10 +406,10 @@ public final class UpdateManager {
 
     // ------------------------------------------------------------------ 网络工具
 
-    private static String getText(String url, long maxBytes) throws Exception {
+    private static String getText(String url, long maxBytes, int connectMs, int readMs) throws Exception {
         HttpURLConnection conn = null;
         try {
-            conn = openConnection(url);
+            conn = openConnection(url, connectMs, readMs);
             int code = conn.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + code);
             InputStream in = conn.getInputStream();
@@ -392,13 +432,17 @@ public final class UpdateManager {
 
     /** 手动跟随重定向（含 http->https 情形），并带连接/读取超时。 */
     private static HttpURLConnection openConnection(String urlStr) throws Exception {
+        return openConnection(urlStr, CONNECT_TIMEOUT, READ_TIMEOUT);
+    }
+
+    private static HttpURLConnection openConnection(String urlStr, int connectMs, int readMs) throws Exception {
         String cur = urlStr;
         for (int i = 0; i <= MAX_REDIRECT; i++) {
             URL url = new URL(cur);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(CONNECT_TIMEOUT);
-            conn.setReadTimeout(READ_TIMEOUT);
+            conn.setConnectTimeout(connectMs);
+            conn.setReadTimeout(readMs);
             conn.setRequestProperty("User-Agent", "BypassCharge-Updater");
             conn.setRequestProperty("Accept", "*/*");
             int code = conn.getResponseCode();

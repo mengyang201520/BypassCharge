@@ -10,8 +10,8 @@ android {
         applicationId = "com.bypasscharge"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.6.1"
+        versionCode = 13
+        versionName = "1.6.2"
     }
 
     buildTypes {
