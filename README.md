@@ -215,11 +215,11 @@ adb shell am force-stop com.oplus.games
 
 ```json
 {
-  "versionCode": 12,
-  "versionName": "1.6.1",
-  "apkUrl": "https://github.com/mengyang201520/BypassCharge/releases/download/v1.6.1/BypassCharge-1.6.1-debug.apk",
-  "sha256": "<64位 SHA-256>",
-  "size": 155000,
+  "versionCode": 16,
+  "versionName": "1.6.5",
+  "apkUrl": "https://github.com/mengyang201520/BypassCharge/releases/download/v1.6.5/BypassCharge-1.6.5-debug.apk",
+  "sha256": "c7c65348ea3a3542f698a0ebff825ecdc724e0b9488f76981c14b3893da78238",
+  "size": 122694,
   "notes": "更新说明...",
   "repo": "https://github.com/mengyang201520/BypassCharge",
   "mirrors": [
