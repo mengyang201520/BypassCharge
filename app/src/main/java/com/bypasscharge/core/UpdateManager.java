@@ -121,7 +121,7 @@ public final class UpdateManager {
                         if (!url.contains("api.github.com")) {
                             url = url + (url.contains("?") ? "&" : "?") + "t=" + nonce;
                         }
-                        String body = getText(url, 8192, 6000, 6000);
+                        String body = getText(url, 8192, 4500, 4500);
                         UpdateInfo info = parseMeta(body, baseUrl);
                         if (info != null && info.versionCode > 0
                                 && info.apkUrl != null && !info.apkUrl.isEmpty()) {
@@ -138,7 +138,7 @@ public final class UpdateManager {
             }
             UpdateInfo best = null;
             int done = 0;
-            long deadline = System.currentTimeMillis() + 9000;
+            long deadline = System.currentTimeMillis() + 6000;
             while (done < n) {
                 long remain = deadline - System.currentTimeMillis();
                 if (remain <= 0) break;
@@ -188,21 +188,11 @@ public final class UpdateManager {
                 }
             }
         } else if (o.has("tag_name")) {
-            // GitHub Releases API 兜底
+            // GitHub Releases API 兜底：versionCode 从 release body 的 "versionCode: N" 行读取；
+            // 读不到就置 0（绝不按 tag 猜），避免与仓库里的递增 versionCode 方案冲突
             String tag = o.optString("tag_name", "").replaceFirst("^[vV]", "");
             info.versionName = tag;
-            String[] parts = tag.split("\\.");
             int code = 0;
-            try {
-                if (parts.length >= 3) {
-                    code = Integer.parseInt(parts[0]) * 10000 + Integer.parseInt(parts[1]) * 100 + Integer.parseInt(parts[2]);
-                } else if (parts.length == 2) {
-                    code = Integer.parseInt(parts[0]) * 10000 + Integer.parseInt(parts[1]) * 100;
-                } else {
-                    code = Integer.parseInt(parts[0]) * 10000;
-                }
-            } catch (Throwable ignored) {
-            }
             String bodyText = o.optString("body", "");
             java.util.regex.Matcher m = java.util.regex.Pattern
                     .compile("(?i)versionCode\\s*[=:]\\s*(\\d+)").matcher(bodyText);

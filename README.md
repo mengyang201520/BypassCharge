@@ -192,7 +192,7 @@ adb shell am force-stop com.oplus.games
 ### 工作方式
 
 1. App 启动时自动检查更新（6 小时内不重复），也可在「更新与关于」卡片手动点击「检查更新」。
-2. **版本元数据** `update.json` 托管在仓库 `main` 分支，按以下顺序尝试，任一成功即返回：
+2. **版本元数据** `update.json` 托管在仓库 `main` 分支；App **并行**请求以下全部来源（附加时间戳绕过缓存），取返回中 `versionCode` **最高**的一份，避免个别镜像缓存未刷新导致漏掉新版本：
 
    | 顺序 | 来源 |
    | --- | --- |
@@ -208,7 +208,7 @@ adb shell am force-stop com.oplus.games
 3. **APK 下载**地址是 GitHub Releases 的 Release 资产，按以下顺序尝试（每个线路连接超时 8s、读取超时 15s，不符/超时/校验失败自动换下一个）：
    - 国内 GitHub 镜像：`gh-proxy.com`、`ghproxy.net`、`gh-proxy.org`、`ghfast.top`、`github.moeyy.xyz`、`ghproxy.cc`（镜像地址 = 前缀 + 完整 GitHub 资产 URL）
    - GitHub 直连兜底
-4. 下载过程实时显示：当前线路、已下载/总大小、百分比；写入 `.part` 临时文件。
+4. 下载过程实时显示：当前线路、已下载/总大小、百分比；写入 `.part` 临时文件。所有线路都失败时保留「重试下载」按钮，无需重装。
 5. 下载完成后校验文件大小与 **SHA-256**（来自 `update.json`），校验通过后重命名为 `update-<versionCode>.apk`，通过应用内 `ApkProvider`（`content://com.bypasscharge.files/...`）调用系统安装器；首次需要允许「安装未知应用」。
 
 ### `update.json` 格式
